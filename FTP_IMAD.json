@@ -1,0 +1,159 @@
+{
+  "name": "FTP Login Monitor - Notificacion por Telegram",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "60ef723e-5591-461c-872b-024989400ed3",
+      "name": "Cada minuto",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -1056,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "privateKey",
+        "command": "=sudo awk -v d=\"$(date --date='-1 min' '+%Y-%m-%d %H:%M')\" '$0 > d' /var/log/proftpd/proftpd.log | grep 'mod_ldap' | tail -1; sudo awk -v d=\"$(date --date='-1 min' '+%Y-%m-%d %H:%M')\" '$0 > d' /var/log/proftpd/quota.log | grep 'limit entry' | tail -1"
+      },
+      "id": "6a98cf8c-2acb-4532-85ed-738f3f016264",
+      "name": "Leer log FTP",
+      "type": "n8n-nodes-base.ssh",
+      "typeVersion": 1,
+      "position": [
+        -800,
+        624
+      ],
+      "credentials": {
+        "sshPrivateKey": {
+          "id": "ihq4sTSYhQ92Epm8",
+          "name": "SSH Password account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.stdout }}",
+              "operation": "isNotEmpty"
+            }
+          ]
+        }
+      },
+      "id": "37ba1350-1c8e-49f2-ac20-9dc1ce2fec7a",
+      "name": "Hay login nuevo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        624
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const stdout = $input.first().json.stdout;\n\n// Extraer la fecha y la IP (del log principal)\nconst matchIP = stdout.match(/(\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}).*\\(([\\d\\.]+)\\[/);\n\n// Extraer el usuario (del log de cuotas)\nconst matchUser = stdout.match(/user '([^']+)'/);\n\nif (matchIP) {\n  // Si atrapa el usuario lo pone, si falla por lo que sea, pone \"Desconocido\" para no romper el flujo\n  const usuario = matchUser ? matchUser[1] : \"Desconocido\";\n  \n  return [{\n    json: {\n      hora: matchIP[1],\n      ip: matchIP[2],\n      usuario: usuario,\n      mensaje: ` **ALERTA: NUEVO ACCESO FTP DETECTADO** \\n Usuario LDAP: ${usuario}\\n Origen (IP Pública): ${matchIP[2]}\\n Hora del servidor: ${matchIP[1]}`\n    }\n  }];\n}\n\n// Si no hay logins nuevos en el último minuto\nreturn [];"
+      },
+      "id": "250ca3b4-b9cb-4c1d-a2d9-211e7122bea3",
+      "name": "Extraer usuario y hora",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -304,
+        512
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "5798793971",
+        "text": "={{ $json.mensaje }}",
+        "additionalFields": {}
+      },
+      "id": "7197fd04-9fda-4fcc-9904-dd25909037f5",
+      "name": "Enviar por Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        -48,
+        512
+      ],
+      "webhookId": "d407ec9c-5ad7-468e-a89f-b9661a494a30",
+      "credentials": {
+        "telegramApi": {
+          "id": "0igXw5Y8MVyLNxqS",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Cada minuto": {
+      "main": [
+        [
+          {
+            "node": "Leer log FTP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer log FTP": {
+      "main": [
+        [
+          {
+            "node": "Hay login nuevo?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hay login nuevo?": {
+      "main": [
+        [
+          {
+            "node": "Extraer usuario y hora",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraer usuario y hora": {
+      "main": [
+        [
+          {
+            "node": "Enviar por Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "6f403105-6797-413f-bda8-1c19468e0729",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "aee7352e479749bcf30c9719310ae363cdc7e8d750f42a23a76f81ea57167313"
+  },
+  "id": "RHiURTxJzRyUmuub",
+  "tags": []
+}
